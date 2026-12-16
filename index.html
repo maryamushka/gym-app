@@ -1,0 +1,1329 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#F7F6F2">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="GymLog">
+  <title>GymLog — Дневник тренировок</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-main: #F7F6F2;
+      --bg-card: #FFFFFF;
+      --text-primary: #1F2421;
+      --text-secondary: #6B726E;
+      --accent: #2F4F4F;
+      --accent-soft: #E8EFEF;
+      --border-subtle: #E5E3DC;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-main);
+      color: var(--text-primary);
+      margin: 0;
+      padding: 0;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overscroll-behavior-y: none;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .pb-safe {
+      padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+    }
+
+    .tab-view {
+      animation: fadeIn 0.2s ease-out;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Убираем стандартные стрелки у number input на мобильных */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-[#2F4F4F] selection:text-white">
+
+  <!-- Верхняя компактная шапка -->
+  <header class="w-full max-w-md mx-auto px-4 pt-4 pb-2.5 flex items-center justify-between">
+    <div>
+      <h1 id="header-title" class="text-xl font-semibold tracking-tight text-[#1F2421]">Тренировка</h1>
+      <div class="flex items-center gap-1.5 mt-0.5">
+        <span id="sync-dot" class="w-2 h-2 rounded-full bg-amber-500"></span>
+        <p id="sync-status-label" class="text-[11px] text-[#6B726E]">Локально</p>
+      </div>
+    </div>
+
+    <!-- Компактный таймер отдыха в шапке -->
+    <button onclick="toggleRestPanel()" id="rest-pill"
+      class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-[#E5E3DC] text-xs font-medium text-[#1F2421] shadow-2xs active:scale-95 transition">
+      <svg class="w-3.5 h-3.5 text-[#2F4F4F]" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z"/>
+      </svg>
+      <span id="rest-pill-text" class="tabular-nums">Отдых</span>
+    </button>
+  </header>
+
+  <!-- Выдвижная панель таймера отдыха -->
+  <div id="rest-panel" class="hidden w-full max-w-md mx-auto px-4 pb-3">
+    <div class="bg-white border border-[#E5E3DC] rounded-2xl p-3.5 shadow-xs">
+      <div class="flex items-center justify-between mb-2.5">
+        <span class="text-xs font-medium text-[#6B726E]">Таймер отдыха между подходами</span>
+        <span id="rest-display" class="text-lg font-semibold tabular-nums text-[#2F4F4F]">02:00</span>
+      </div>
+      <div class="grid grid-cols-4 gap-1.5 mb-2.5">
+        <button onclick="startRestTimer(60)" class="py-1.5 rounded-xl bg-[#F7F6F2] text-xs font-medium hover:bg-[#E8EFEF] active:scale-95 transition">60с</button>
+        <button onclick="startRestTimer(90)" class="py-1.5 rounded-xl bg-[#F7F6F2] text-xs font-medium hover:bg-[#E8EFEF] active:scale-95 transition">90с</button>
+        <button onclick="startRestTimer(120)" class="py-1.5 rounded-xl bg-[#F7F6F2] text-xs font-medium hover:bg-[#E8EFEF] active:scale-95 transition">2 мин</button>
+        <button onclick="startRestTimer(180)" class="py-1.5 rounded-xl bg-[#F7F6F2] text-xs font-medium hover:bg-[#E8EFEF] active:scale-95 transition">3 мин</button>
+      </div>
+      <div class="flex items-center justify-between gap-2">
+        <label class="flex items-center gap-1.5 text-[11px] text-[#6B726E] cursor-pointer">
+          <input id="auto-rest-checkbox" type="checkbox" onchange="saveSettingsFromUI()" class="rounded text-[#2F4F4F]">
+          <span>Автостарт после подхода (2 мин)</span>
+        </label>
+        <button onclick="stopRestTimer()" class="px-3 py-1 rounded-lg bg-rose-50 text-rose-700 text-[11px] font-medium active:scale-95 transition">
+          Сброс
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Основная рабочая область -->
+  <main class="flex-1 w-full max-w-md mx-auto px-4 pb-28 flex flex-col">
+
+    <!-- ==========================================
+         ВКЛАДКА 1: АКТИВНАЯ ТРЕНИРОВКА
+         ========================================== -->
+    <section id="view-workout" class="tab-view flex-1 flex flex-col space-y-3.5">
+
+      <!-- Карточка параметров тренировки: Дата, Зал, Начало и Конец -->
+      <div class="bg-white border border-[#E5E3DC] rounded-2xl p-4 space-y-3 shadow-2xs">
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-[11px] font-medium text-[#6B726E] mb-1">Дата</label>
+            <input id="workout-date" type="date" onchange="updateActiveMeta()"
+              class="w-full px-3 py-2 rounded-xl bg-[#F7F6F2] border border-[#E5E3DC] text-xs font-medium text-[#1F2421] focus:outline-none focus:border-[#2F4F4F]">
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-[#6B726E] mb-1">Название зала</label>
+            <input id="workout-gym" type="text" list="gym-suggestions" oninput="updateActiveMeta()" placeholder="Например, DDX / Spirit"
+              class="w-full px-3 py-2 rounded-xl bg-[#F7F6F2] border border-[#E5E3DC] text-xs font-medium text-[#1F2421] focus:outline-none focus:border-[#2F4F4F]">
+            <datalist id="gym-suggestions"></datalist>
+          </div>
+        </div>
+
+        <!-- Быстрые чипсы прошлых залов -->
+        <div id="gym-chips" class="flex gap-1.5 flex-wrap"></div>
+
+        <!-- Блок времени начала, окончания и живого таймера -->
+        <div class="pt-2 border-t border-[#E5E3DC]">
+          <div class="flex items-center justify-between gap-2 mb-2.5">
+            <div class="flex items-center gap-2">
+              <div>
+                <span class="block text-[10px] text-[#6B726E]">Начало</span>
+                <input id="workout-start-time" type="time" onchange="updateActiveTimes()"
+                  class="px-2 py-1 rounded-lg bg-[#F7F6F2] border border-[#E5E3DC] text-xs font-semibold tabular-nums text-[#1F2421]">
+              </div>
+              <span class="text-[#6B726E] mt-3">—</span>
+              <div>
+                <span class="block text-[10px] text-[#6B726E]">Конец</span>
+                <input id="workout-end-time" type="time" onchange="updateActiveTimes()"
+                  class="px-2 py-1 rounded-lg bg-[#F7F6F2] border border-[#E5E3DC] text-xs font-semibold tabular-nums text-[#1F2421]">
+              </div>
+            </div>
+
+            <div class="text-right">
+              <span class="block text-[10px] text-[#6B726E]">Длительность</span>
+              <span id="live-duration" class="text-sm font-semibold tabular-nums text-[#2F4F4F]">00:00:00</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btn-start-workout" onclick="startWorkoutSession()"
+              class="py-2.5 px-3 rounded-xl bg-[#E8EFEF] text-[#2F4F4F] text-xs font-semibold active:scale-95 transition flex items-center justify-center gap-1.5">
+              <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+              <span>Начать тренировку</span>
+            </button>
+            <button id="btn-finish-workout" onclick="finishWorkoutSession()"
+              class="py-2.5 px-3 rounded-xl bg-[#2F4F4F] text-white text-xs font-semibold shadow-2xs active:scale-95 transition flex items-center justify-center gap-1.5">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/>
+              </svg>
+              <span>Закончить и сохранить</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Список упражнений текущей тренировки -->
+      <div id="active-exercises-list" class="space-y-3"></div>
+
+      <!-- Кнопки добавления упражнения или загрузки шаблона -->
+      <div class="pt-1 space-y-2">
+        <button onclick="openExercisePicker()"
+          class="w-full py-3.5 px-4 rounded-2xl bg-white border border-dashed border-[#2F4F4F]/50 text-[#2F4F4F] text-sm font-semibold active:scale-98 transition flex items-center justify-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/>
+          </svg>
+          <span>Добавить упражнение</span>
+        </button>
+
+        <div id="quick-templates" class="grid grid-cols-2 gap-2">
+          <button onclick="applyPresetTemplate('day1')"
+            class="py-2 px-3 rounded-xl bg-white border border-[#E5E3DC] text-[11px] font-medium text-[#6B726E] hover:text-[#1F2421] active:scale-95 transition">
+            + Шаблон: День 1 (Присед)
+          </button>
+          <button onclick="applyPresetTemplate('day2')"
+            class="py-2 px-3 rounded-xl bg-white border border-[#E5E3DC] text-[11px] font-medium text-[#6B726E] hover:text-[#1F2421] active:scale-95 transition">
+            + Шаблон: День 2 (Румынка)
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==========================================
+         ВКЛАДКА 2: ИСТОРИЯ ТРЕНИРОВОК
+         ========================================== -->
+    <section id="view-history" class="tab-view hidden flex-1 flex flex-col space-y-3">
+      <!-- Фильтр по упражнению для отслеживания прогрессии -->
+      <div class="bg-white border border-[#E5E3DC] rounded-2xl p-3 flex items-center justify-between gap-2">
+        <span class="text-xs font-medium text-[#6B726E] shrink-0">Фильтр:</span>
+        <select id="history-exercise-filter" onchange="renderHistory()"
+          class="w-full bg-[#F7F6F2] border border-[#E5E3DC] rounded-xl px-3 py-1.5 text-xs font-medium text-[#1F2421] focus:outline-none">
+          <option value="all">Все тренировки</option>
+        </select>
+      </div>
+
+      <div id="history-list" class="space-y-3"></div>
+    </section>
+
+    <!-- ==========================================
+         ВКЛАДКА 3: СИНХРОНИЗАЦИЯ И GITHUB
+         ========================================== -->
+    <section id="view-sync" class="tab-view hidden flex-1 flex flex-col space-y-3.5">
+      <!-- Статус облачного хранения -->
+      <div class="bg-white border border-[#E5E3DC] rounded-2xl p-4 space-y-3">
+        <div class="flex items-start justify-between">
+          <div>
+            <h2 class="text-sm font-semibold text-[#1F2421]">Облачный бэкап в GitHub</h2>
+            <p class="text-xs text-[#6B726E] mt-0.5 leading-relaxed">
+              Каждая завершённая тренировка автоматически сохраняется в твой приватный репозиторий GitHub.
+            </p>
+          </div>
+        </div>
+
+        <div class="space-y-2.5 pt-1">
+          <div>
+            <label class="block text-[11px] font-medium text-[#6B726E] mb-1">GitHub Username</label>
+            <input id="gh-owner" type="text" placeholder="maryamushka"
+              class="w-full px-3 py-2 rounded-xl bg-[#F7F6F2] border border-[#E5E3DC] text-xs font-medium focus:outline-none focus:border-[#2F4F4F]">
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[11px] font-medium text-[#6B726E] mb-1">Приватный репозиторий</label>
+              <input id="gh-repo" type="text" placeholder="gym-data"
+                class="w-full px-3 py-2 rounded-xl bg-[#F7F6F2] border border-[#E5E3DC] text-xs font-medium focus:outline-none focus:border-[#2F4F4F]">
+            </div>
+            <div>
+              <label class="block text-[11px] font-medium text-[#6B726E] mb-1">Имя файла</label>
+              <input id="gh-path" type="text" placeholder="workouts.json"
+                class="w-full px-3 py-2 rounded-xl bg-[#F7F6F2] border border-[#E5E3DC] text-xs font-medium focus:outline-none focus:border-[#2F4F4F]">
+            </div>
+          </div>
+          <div>
+            <label class="block text-[11px] font-medium text-[#6B726E] mb-1">Personal Access Token (хранится только в телефоне)</label>
+            <input id="gh-token" type="password" placeholder="github_pat_..."
+              class="w-full px-3 py-2 rounded-xl bg-[#F7F6F2] border border-[#E5E3DC] text-xs font-medium focus:outline-none focus:border-[#2F4F4F]">
+          </div>
+        </div>
+
+        <button onclick="saveAndTestGitHub()"
+          class="w-full py-2.5 px-4 rounded-xl bg-[#2F4F4F] text-white text-xs font-semibold active:scale-95 transition">
+          Сохранить настройки и проверить связь
+        </button>
+
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button onclick="pushToGitHub(true)"
+            class="py-2.5 px-3 rounded-xl bg-[#E8EFEF] text-[#2F4F4F] text-xs font-semibold active:scale-95 transition">
+            Отправить в GitHub (Push)
+          </button>
+          <button onclick="pullFromGitHub()"
+            class="py-2.5 px-3 rounded-xl bg-white border border-[#E5E3DC] text-[#1F2421] text-xs font-semibold active:scale-95 transition">
+            Загрузить с GitHub (Pull)
+          </button>
+        </div>
+
+        <p id="last-sync-time" class="text-[11px] text-[#6B726E] text-center pt-1">
+          Синхронизация ещё не выполнялась
+        </p>
+      </div>
+
+      <!-- Локальный экспорт/импорт как дополнительная страховка -->
+      <div class="bg-white border border-[#E5E3DC] rounded-2xl p-4 space-y-2.5">
+        <h3 class="text-xs uppercase tracking-wider text-[#6B726E] font-semibold">Локальный файл (офлайн-копия)</h3>
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="exportLocalJSON()"
+            class="py-2.5 px-3 rounded-xl bg-[#F7F6F2] text-[#1F2421] text-xs font-medium active:scale-95 transition">
+            Скачать JSON
+          </button>
+          <label class="py-2.5 px-3 rounded-xl bg-[#F7F6F2] text-[#1F2421] text-xs font-medium active:scale-95 transition text-center cursor-pointer">
+            Загрузить JSON
+            <input type="file" accept=".json,application/json" onchange="importLocalJSON(event)" class="hidden">
+          </label>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Нижняя панель навигации -->
+  <nav class="fixed bottom-0 inset-x-0 bg-white/95 backdrop-blur-md border-t border-[#E5E3DC] pb-safe z-30">
+    <div class="max-w-md mx-auto grid grid-cols-3 h-16">
+      <button onclick="switchTab('workout')" id="nav-workout"
+        class="flex flex-col items-center justify-center gap-1 text-[#2F4F4F] font-medium transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z"/>
+        </svg>
+        <span class="text-[11px]">Тренировка</span>
+      </button>
+
+      <button onclick="switchTab('history')" id="nav-history"
+        class="flex flex-col items-center justify-center gap-1 text-[#6B726E] transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z"/>
+        </svg>
+        <span class="text-[11px]">История</span>
+      </button>
+
+      <button onclick="switchTab('sync')" id="nav-sync"
+        class="flex flex-col items-center justify-center gap-1 text-[#6B726E] transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 16.5V9.75m0 0l3 3m-3-3l-3 3M6.75 19.5a4.5 4.5 0 01-1.41-8.775 5.25 5.25 0 0110.233-2.33 3 3 0 013.758 3.848A3.752 3.752 0 0118 19.5H6.75z"/>
+        </svg>
+        <span class="text-[11px]">Синхронизация</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Модальное окно выбора / создания упражнения -->
+  <div id="exercise-modal" class="fixed inset-0 bg-black/35 backdrop-blur-xs z-40 hidden items-end sm:items-center justify-center">
+    <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 max-h-[82dvh] flex flex-col border border-[#E5E3DC]">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-base font-semibold text-[#1F2421]">Выбор упражнения</h2>
+        <button onclick="closeExercisePicker()" class="p-1.5 rounded-full text-[#6B726E] hover:bg-[#F7F6F2]">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Поле поиска / добавления своего названия -->
+      <div class="flex gap-2 mb-3">
+        <input id="custom-exercise-input" type="text" oninput="renderExercisePickerList()" placeholder="Поиск или своё упражнение..."
+          class="flex-1 px-3.5 py-2.5 rounded-xl bg-[#F7F6F2] border border-[#E5E3DC] text-sm focus:outline-none focus:border-[#2F4F4F]">
+        <button onclick="addCustomExerciseFromInput()"
+          class="px-4 py-2.5 rounded-xl bg-[#2F4F4F] text-white text-xs font-semibold shrink-0 active:scale-95 transition">
+          Добавить
+        </button>
+      </div>
+
+      <div id="exercise-picker-list" class="overflow-y-auto space-y-1.5 pr-1"></div>
+    </div>
+  </div>
+
+  <!-- Всплывающее уведомление -->
+  <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-[#1F2421] text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-lg opacity-0 pointer-events-none transition-opacity duration-200 text-center max-w-[90vw]">
+  </div>
+
+  <script>
+    // ==========================================
+    // 1. КОНСТАНТЫ И СОСТОЯНИЕ ПРИЛОЖЕНИЯ
+    // ==========================================
+    const KEYS = {
+      ACTIVE: 'gymlog_active_workout_v1',
+      HISTORY: 'gymlog_history_v1',
+      SETTINGS: 'gymlog_settings_v1',
+      CUSTOM_EX: 'gymlog_custom_exercises_v1'
+    };
+
+    const DEFAULT_EXERCISES = [
+      'Присед со штангой',
+      'Ягодичный мост',
+      'Румынская тяга (RDL) в гакке',
+      'Румынская тяга со штангой / гантелями',
+      'Болгарские сплит-приседания',
+      'Обратные выпады в кроссовере',
+      'Кикбеки в кроссовере (30°)',
+      'Отведения бедра в кроссовере',
+      'Разгибания ног в тренажёре',
+      'Сгибания ног в тренажёре',
+      'Экстензия 45° с акцентом на ягодицы',
+      'Жим ногами в тренажёре',
+      'Тяга верхнего блока',
+      'Тяга горизонтального блока',
+      'Жим гантелей на наклонной скамье'
+    ];
+
+    let historyWorkouts = [];
+    let customExercises = [];
+    let settings = {
+      ghOwner: 'maryamushka',
+      ghRepo: 'gym-data',
+      ghPath: 'workouts.json',
+      ghToken: '',
+      autoRest: false,
+      lastSync: null
+    };
+
+    let activeWorkout = null;
+    let liveTimerInterval = null;
+    let restTimerInterval = null;
+    let restSecondsLeft = 0;
+
+    function getTodayISO() {
+      const d = new Date();
+      const offset = d.getTimezoneOffset() * 60000;
+      return new Date(d.getTime() - offset).toISOString().slice(0, 10);
+    }
+
+    function getCurrentHHMM() {
+      const d = new Date();
+      return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+    }
+
+    function createEmptyWorkout() {
+      return {
+        id: 'w-' + Date.now(),
+        date: getTodayISO(),
+        gym: '',
+        startTime: '',
+        endTime: '',
+        startedTimestamp: null,
+        isRunning: false,
+        exercises: []
+      };
+    }
+
+    // ==========================================
+    // 2. ЗАГРУЗКА И СОХРАНЕНИЕ В LOCALSTORAGE
+    // ==========================================
+    function loadAllData() {
+      try {
+        historyWorkouts = JSON.parse(localStorage.getItem(KEYS.HISTORY)) || [];
+      } catch (e) { historyWorkouts = []; }
+
+      try {
+        customExercises = JSON.parse(localStorage.getItem(KEYS.CUSTOM_EX)) || [];
+      } catch (e) { customExercises = []; }
+
+      try {
+        const savedSettings = JSON.parse(localStorage.getItem(KEYS.SETTINGS));
+        if (savedSettings) settings = { ...settings, ...savedSettings };
+      } catch (e) {}
+
+      try {
+        activeWorkout = JSON.parse(localStorage.getItem(KEYS.ACTIVE));
+      } catch (e) { activeWorkout = null; }
+
+      if (!activeWorkout) {
+        // Подставляем последний использованный зал для удобства
+        activeWorkout = createEmptyWorkout();
+        if (historyWorkouts.length > 0 && historyWorkouts[0].gym) {
+          activeWorkout.gym = historyWorkouts[0].gym;
+        }
+        saveActiveWorkout();
+      }
+
+      populateSettingsUI();
+      renderWorkoutForm();
+      renderActiveExercises();
+      updateSyncStatusBadge();
+    }
+
+    function saveActiveWorkout() {
+      localStorage.setItem(KEYS.ACTIVE, JSON.stringify(activeWorkout));
+    }
+
+    function saveHistory() {
+      localStorage.setItem(KEYS.HISTORY, JSON.stringify(historyWorkouts));
+    }
+
+    function saveSettings() {
+      localStorage.setItem(KEYS.SETTINGS, JSON.stringify(settings));
+    }
+
+    // ==========================================
+    // 3. ТАЙМЕР ТРЕНИРОВКИ (НАЧАЛО / КОНЕЦ)
+    // ==========================================
+    function startWorkoutSession() {
+      const nowTime = getCurrentHHMM();
+      if (!activeWorkout.startTime) {
+        activeWorkout.startTime = nowTime;
+      }
+      if (!activeWorkout.startedTimestamp) {
+        activeWorkout.startedTimestamp = Date.now();
+      }
+      activeWorkout.isRunning = true;
+      activeWorkout.endTime = '';
+      saveActiveWorkout();
+      renderWorkoutForm();
+      startLiveDurationClock();
+      showToast(`Старт зафиксирован: ${activeWorkout.startTime}`);
+    }
+
+    function updateActiveMeta() {
+      activeWorkout.date = document.getElementById('workout-date').value || getTodayISO();
+      activeWorkout.gym = document.getElementById('workout-gym').value.trim();
+      saveActiveWorkout();
+    }
+
+    function updateActiveTimes() {
+      activeWorkout.startTime = document.getElementById('workout-start-time').value;
+      activeWorkout.endTime = document.getElementById('workout-end-time').value;
+      saveActiveWorkout();
+      updateDurationDisplay();
+    }
+
+    function startLiveDurationClock() {
+      clearInterval(liveTimerInterval);
+      if (activeWorkout.isRunning && activeWorkout.startedTimestamp) {
+        liveTimerInterval = setInterval(updateDurationDisplay, 1000);
+      }
+      updateDurationDisplay();
+    }
+
+    function calculateDurationText(startHHMM, endHHMM, startedTimestamp, isRunning) {
+      if (startHHMM && endHHMM) {
+        const [sh, sm] = startHHMM.split(':').map(Number);
+        const [eh, em] = endHHMM.split(':').map(Number);
+        let diffMin = (eh * 60 + em) - (sh * 60 + sm);
+        if (diffMin < 0) diffMin += 24 * 60; // на случай перехода через полночь
+        const h = Math.floor(diffMin / 60);
+        const m = diffMin % 60;
+        return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00`;
+      }
+      if (isRunning && startedTimestamp) {
+        const sec = Math.max(0, Math.floor((Date.now() - startedTimestamp) / 1000));
+        const h = Math.floor(sec / 3600);
+        const m = Math.floor((sec % 3600) / 60);
+        const s = sec % 60;
+        return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      }
+      return '00:00:00';
+    }
+
+    function updateDurationDisplay() {
+      const el = document.getElementById('live-duration');
+      el.textContent = calculateDurationText(
+        activeWorkout.startTime,
+        activeWorkout.endTime,
+        activeWorkout.startedTimestamp,
+        activeWorkout.isRunning
+      );
+    }
+
+    async function finishWorkoutSession() {
+      if (activeWorkout.exercises.length === 0) {
+        showToast('Добавь хотя бы одно упражнение перед сохранением');
+        return;
+      }
+
+      const nowTime = getCurrentHHMM();
+      if (!activeWorkout.startTime) {
+        activeWorkout.startTime = nowTime;
+      }
+      if (!activeWorkout.endTime) {
+        activeWorkout.endTime = nowTime;
+      }
+
+      activeWorkout.isRunning = false;
+      clearInterval(liveTimerInterval);
+
+      const duration = calculateDurationText(
+        activeWorkout.startTime,
+        activeWorkout.endTime,
+        activeWorkout.startedTimestamp,
+        false
+      );
+
+      const finishedRecord = {
+        id: activeWorkout.id,
+        date: activeWorkout.date || getTodayISO(),
+        gym: activeWorkout.gym || 'Зал не указан',
+        startTime: activeWorkout.startTime,
+        endTime: activeWorkout.endTime,
+        duration,
+        exercises: JSON.parse(JSON.stringify(activeWorkout.exercises)),
+        savedAt: new Date().toISOString()
+      };
+
+      // Если редактировали существующую тренировку — обновляем её, иначе добавляем в начало
+      const existingIdx = historyWorkouts.findIndex(w => w.id === finishedRecord.id);
+      if (existingIdx >= 0) {
+        historyWorkouts[existingIdx] = finishedRecord;
+      } else {
+        historyWorkouts.unshift(finishedRecord);
+      }
+
+      // Сортируем по дате (свежие сверху)
+      historyWorkouts.sort((a, b) => (b.date + (b.startTime || '')).localeCompare(a.date + (a.startTime || '')));
+      saveHistory();
+
+      // Сбрасываем активную форму для следующей тренировки, сохранив название зала
+      const lastGym = finishedRecord.gym;
+      activeWorkout = createEmptyWorkout();
+      activeWorkout.gym = lastGym;
+      saveActiveWorkout();
+
+      renderWorkoutForm();
+      renderActiveExercises();
+      showToast('Тренировка сохранена в историю');
+
+      // Автоматически отправляем в GitHub, если настроен токен
+      if (settings.ghToken && settings.ghOwner && settings.ghRepo) {
+        await pushToGitHub(false);
+      } else {
+        updateSyncStatusBadge('local');
+      }
+    }
+
+    function renderWorkoutForm() {
+      document.getElementById('workout-date').value = activeWorkout.date || getTodayISO();
+      document.getElementById('workout-gym').value = activeWorkout.gym || '';
+      document.getElementById('workout-start-time').value = activeWorkout.startTime || '';
+      document.getElementById('workout-end-time').value = activeWorkout.endTime || '';
+
+      const startBtn = document.getElementById('btn-start-workout');
+      if (activeWorkout.isRunning) {
+        startBtn.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-600 animate-ping"></span><span>Идёт тренировка</span>`;
+      } else {
+        startBtn.innerHTML = `<svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span>Начать тренировку</span>`;
+      }
+
+      // Подсказки залов из истории
+      const uniqueGyms = [...new Set(historyWorkouts.map(w => w.gym).filter(g => g && g !== 'Зал не указан'))];
+      const datalist = document.getElementById('gym-suggestions');
+      datalist.innerHTML = uniqueGyms.map(g => `<option value="${escapeAttr(g)}">`).join('');
+
+      const chips = document.getElementById('gym-chips');
+      chips.innerHTML = uniqueGyms.slice(0, 4).map(g => `
+        <button type="button" onclick="selectGymChip('${escapeAttr(g)}')"
+          class="text-[11px] px-2.5 py-1 rounded-full bg-[#F7F6F2] border border-[#E5E3DC] text-[#6B726E] hover:text-[#1F2421] transition">
+          ${escapeHtml(g)}
+        </button>
+      `).join('');
+
+      startLiveDurationClock();
+    }
+
+    function selectGymChip(gymName) {
+      activeWorkout.gym = gymName;
+      document.getElementById('workout-gym').value = gymName;
+      saveActiveWorkout();
+    }
+
+    // ==========================================
+    // 4. УПРАЖНЕНИЯ, ПОДХОДЫ, RIR И ПОДСКАЗКИ
+    // ==========================================
+    function getLastExerciseSummary(exerciseName) {
+      const targetName = exerciseName.trim().toLowerCase();
+      for (const w of historyWorkouts) {
+        if (w.id === activeWorkout.id) continue;
+        const found = (w.exercises || []).find(ex => ex.name.trim().toLowerCase() === targetName);
+        if (found && found.sets && found.sets.length > 0) {
+          const setsText = found.sets
+            .map(s => `${s.weight || 0}кг×${s.reps || 0}${s.rir !== '' && s.rir !== undefined ? ` (RIR ${s.rir})` : ''}`)
+            .join(', ');
+          return `${w.date}: ${setsText}`;
+        }
+      }
+      return null;
+    }
+
+    function addExerciseToWorkout(name) {
+      const cleanName = name.trim();
+      if (!cleanName) return;
+
+      // Пытаемся подтянуть рабочие веса с прошлой тренировки как стартовую заготовку
+      let initialSets = [{ weight: '', reps: '', rir: '', done: false }];
+      const targetName = cleanName.toLowerCase();
+      for (const w of historyWorkouts) {
+        const found = (w.exercises || []).find(ex => ex.name.trim().toLowerCase() === targetName);
+        if (found && found.sets && found.sets.length > 0) {
+          initialSets = found.sets.map(s => ({
+            weight: s.weight,
+            reps: s.reps,
+            rir: s.rir,
+            done: false
+          }));
+          break;
+        }
+      }
+
+      activeWorkout.exercises.push({
+        id: 'ex-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+        name: cleanName,
+        note: '',
+        sets: initialSets
+      });
+
+      saveActiveWorkout();
+      renderActiveExercises();
+    }
+
+    function removeExercise(exIdx) {
+      activeWorkout.exercises.splice(exIdx, 1);
+      saveActiveWorkout();
+      renderActiveExercises();
+    }
+
+    function updateExerciseNote(exIdx, val) {
+      activeWorkout.exercises[exIdx].note = val;
+      saveActiveWorkout();
+    }
+
+    function addSet(exIdx) {
+      const sets = activeWorkout.exercises[exIdx].sets;
+      const last = sets.length > 0 ? sets[sets.length - 1] : { weight: '', reps: '', rir: '' };
+      sets.push({
+        weight: last.weight,
+        reps: last.reps,
+        rir: last.rir,
+        done: false
+      });
+      saveActiveWorkout();
+      renderActiveExercises();
+    }
+
+    function removeSet(exIdx, setIdx) {
+      activeWorkout.exercises[exIdx].sets.splice(setIdx, 1);
+      saveActiveWorkout();
+      renderActiveExercises();
+    }
+
+    function updateSetField(exIdx, setIdx, field, value) {
+      activeWorkout.exercises[exIdx].sets[setIdx][field] = value;
+      saveActiveWorkout();
+    }
+
+    function toggleSetDone(exIdx, setIdx) {
+      const set = activeWorkout.exercises[exIdx].sets[setIdx];
+      set.done = !set.done;
+      saveActiveWorkout();
+      renderActiveExercises();
+
+      if (set.done && settings.autoRest) {
+        startRestTimer(120);
+      }
+    }
+
+    function applyPresetTemplate(type) {
+      const day1 = [
+        'Присед со штангой',
+        'Ягодичный мост',
+        'Обратные выпады в кроссовере',
+        'Разгибания ног в тренажёре',
+        'Кикбеки в кроссовере (30°)'
+      ];
+      const day2 = [
+        'Румынская тяга (RDL) в гакке',
+        'Ягодичный мост',
+        'Болгарские сплит-приседания',
+        'Сгибания ног в тренажёре',
+        'Отведения бедра в кроссовере'
+      ];
+      const list = type === 'day1' ? day1 : day2;
+      list.forEach(name => addExerciseToWorkout(name));
+      showToast('Шаблон добавлен');
+    }
+
+    function renderActiveExercises() {
+      const container = document.getElementById('active-exercises-list');
+      const templatesBox = document.getElementById('quick-templates');
+      templatesBox.style.display = activeWorkout.exercises.length === 0 ? 'grid' : 'none';
+
+      if (activeWorkout.exercises.length === 0) {
+        container.innerHTML = '';
+        return;
+      }
+
+      container.innerHTML = activeWorkout.exercises.map((ex, exIdx) => {
+        const lastSummary = getLastExerciseSummary(ex.name);
+
+        const setsHtml = ex.sets.map((s, setIdx) => `
+          <div class="grid grid-cols-[26px_1fr_1fr_1fr_34px_26px] gap-1.5 items-center py-1 ${s.done ? 'opacity-65' : ''}">
+            <span class="text-xs font-semibold text-[#6B726E] text-center tabular-nums">${setIdx + 1}</span>
+            <input type="number" step="0.5" inputmode="decimal" value="${escapeAttr(s.weight)}" placeholder="кг"
+              onchange="updateSetField(${exIdx}, ${setIdx}, 'weight', this.value)"
+              class="w-full py-2 px-1.5 rounded-xl bg-[#F7F6F2] border border-[#E5E3DC] text-center text-xs font-semibold tabular-nums focus:outline-none focus:border-[#2F4F4F]">
+            <input type="number" inputmode="numeric" value="${escapeAttr(s.reps)}" placeholder="повт"
+              onchange="updateSetField(${exIdx}, ${setIdx}, 'reps', this.value)"
+              class="w-full py-2 px-1.5 rounded-xl bg-[#F7F6F2] border border-[#E5E3DC] text-center text-xs font-semibold tabular-nums focus:outline-none focus:border-[#2F4F4F]">
+            <input type="number" step="0.5" inputmode="decimal" value="${escapeAttr(s.rir)}" placeholder="RIR"
+              onchange="updateSetField(${exIdx}, ${setIdx}, 'rir', this.value)"
+              class="w-full py-2 px-1.5 rounded-xl bg-[#F7F6F2] border border-[#E5E3DC] text-center text-xs font-semibold tabular-nums focus:outline-none focus:border-[#2F4F4F]">
+            <button type="button" onclick="toggleSetDone(${exIdx}, ${setIdx})" aria-label="Выполнено"
+              class="h-8 w-8 rounded-xl flex items-center justify-center border transition ${s.done ? 'bg-[#2F4F4F] border-[#2F4F4F] text-white' : 'bg-white border-[#E5E3DC] text-[#6B726E]'}">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/>
+              </svg>
+            </button>
+            <button type="button" onclick="removeSet(${exIdx}, ${setIdx})" aria-label="Удалить подход"
+              class="h-8 w-6 flex items-center justify-center text-[#9A9E9B] hover:text-rose-600">
+              ×
+            </button>
+          </div>
+        `).join('');
+
+        return `
+          <div class="bg-white border border-[#E5E3DC] rounded-2xl p-4 shadow-2xs space-y-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <h3 class="text-sm font-semibold text-[#1F2421] leading-snug">${escapeHtml(ex.name)}</h3>
+                ${lastSummary ? `<p class="text-[11px] text-[#2F4F4F] bg-[#E8EFEF] px-2.5 py-1 rounded-lg mt-1.5 leading-relaxed">Прошлый раз: ${escapeHtml(lastSummary)}</p>` : ''}
+              </div>
+              <button type="button" onclick="removeExercise(${exIdx})" class="text-xs text-[#9A9E9B] hover:text-rose-600 px-1.5 py-0.5">
+                Удалить
+              </button>
+            </div>
+
+            <input type="text" value="${escapeAttr(ex.note || '')}" oninput="updateExerciseNote(${exIdx}, this.value)"
+              placeholder="Заметка (например: начать с левой, пауза 1 сек)..."
+              class="w-full px-3 py-1.5 rounded-xl bg-[#F7F6F2]/70 text-[11px] text-[#6B726E] focus:outline-none focus:text-[#1F2421]">
+
+            <!-- Заголовки колонок -->
+            <div class="grid grid-cols-[26px_1fr_1fr_1fr_34px_26px] gap-1.5 text-[10px] font-medium text-[#6B726E] text-center pt-1">
+              <span>#</span>
+              <span>Вес (кг)</span>
+              <span>Повторы</span>
+              <span>RIR</span>
+              <span>Ок</span>
+              <span></span>
+            </div>
+
+            <div class="space-y-1">
+              ${setsHtml}
+            </div>
+
+            <button type="button" onclick="addSet(${exIdx})"
+              class="w-full py-2 rounded-xl bg-[#F7F6F2] hover:bg-[#E8EFEF] text-xs font-medium text-[#2F4F4F] transition">
+              + Подход
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Модальное окно выбора упражнений
+    function openExercisePicker() {
+      document.getElementById('custom-exercise-input').value = '';
+      renderExercisePickerList();
+      const modal = document.getElementById('exercise-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeExercisePicker() {
+      const modal = document.getElementById('exercise-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function renderExercisePickerList() {
+      const query = (document.getElementById('custom-exercise-input').value || '').trim().toLowerCase();
+      const allList = [...new Set([...customExercises, ...DEFAULT_EXERCISES])];
+      const filtered = allList.filter(name => name.toLowerCase().includes(query));
+
+      const box = document.getElementById('exercise-picker-list');
+      box.innerHTML = filtered.map(name => `
+        <button type="button" onclick="selectExerciseFromModal('${escapeAttr(name)}')"
+          class="w-full text-left px-3.5 py-2.5 rounded-xl hover:bg-[#F7F6F2] text-sm text-[#1F2421] flex items-center justify-between transition">
+          <span>${escapeHtml(name)}</span>
+          <span class="text-xs text-[#2F4F4F] font-medium">+</span>
+        </button>
+      `).join('');
+    }
+
+    function selectExerciseFromModal(name) {
+      addExerciseToWorkout(name);
+      closeExercisePicker();
+    }
+
+    function addCustomExerciseFromInput() {
+      const input = document.getElementById('custom-exercise-input');
+      const name = input.value.trim();
+      if (!name) return;
+      if (!DEFAULT_EXERCISES.includes(name) && !customExercises.includes(name)) {
+        customExercises.unshift(name);
+        localStorage.setItem(KEYS.CUSTOM_EX, JSON.stringify(customExercises));
+      }
+      addExerciseToWorkout(name);
+      closeExercisePicker();
+    }
+
+    // ==========================================
+    // 5. ТАЙМЕР ОТДЫХА
+    // ==========================================
+    function toggleRestPanel() {
+      document.getElementById('rest-panel').classList.toggle('hidden');
+    }
+
+    function startRestTimer(seconds) {
+      clearInterval(restTimerInterval);
+      restSecondsLeft = seconds;
+      updateRestDisplay();
+
+      restTimerInterval = setInterval(() => {
+        restSecondsLeft--;
+        updateRestDisplay();
+        if (restSecondsLeft <= 0) {
+          clearInterval(restTimerInterval);
+          if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+          showToast('Отдых окончен — пора на подход!');
+          document.getElementById('rest-pill-text').textContent = 'Отдых';
+        }
+      }, 1000);
+    }
+
+    function stopRestTimer() {
+      clearInterval(restTimerInterval);
+      restSecondsLeft = 0;
+      document.getElementById('rest-display').textContent = '00:00';
+      document.getElementById('rest-pill-text').textContent = 'Отдых';
+    }
+
+    function updateRestDisplay() {
+      const m = Math.floor(Math.max(0, restSecondsLeft) / 60);
+      const s = Math.max(0, restSecondsLeft) % 60;
+      const formatted = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      document.getElementById('rest-display').textContent = formatted;
+      document.getElementById('rest-pill-text').textContent = restSecondsLeft > 0 ? formatted : 'Отдых';
+    }
+
+    // ==========================================
+    // 6. ИСТОРИЯ И ПРОГРЕСС
+    // ==========================================
+    function renderHistory() {
+      const filterSelect = document.getElementById('history-exercise-filter');
+      const currentSelected = filterSelect.value || 'all';
+
+      // Собираем все упражнения из истории для фильтра
+      const exNames = new Set();
+      historyWorkouts.forEach(w => (w.exercises || []).forEach(ex => exNames.add(ex.name)));
+      filterSelect.innerHTML = `<option value="all">Все тренировки (${historyWorkouts.length})</option>` +
+        [...exNames].map(n => `<option value="${escapeAttr(n)}" ${n === currentSelected ? 'selected' : ''}>${escapeHtml(n)}</option>`).join('');
+
+      const list = document.getElementById('history-list');
+      const filtered = currentSelected === 'all'
+        ? historyWorkouts
+        : historyWorkouts.filter(w => (w.exercises || []).some(ex => ex.name === currentSelected));
+
+      if (filtered.length === 0) {
+        list.innerHTML = `
+          <div class="bg-white border border-[#E5E3DC] rounded-2xl p-8 text-center">
+            <p class="text-sm font-medium text-[#1F2421]">Пока нет сохранённых тренировок</p>
+            <p class="text-xs text-[#6B726E] mt-1">Заверши первую тренировку на главной вкладке, и она появится здесь.</p>
+          </div>`;
+        return;
+      }
+
+      list.innerHTML = filtered.map(w => {
+        const exercisesToShow = currentSelected === 'all'
+          ? (w.exercises || [])
+          : (w.exercises || []).filter(ex => ex.name === currentSelected);
+
+        const exHtml = exercisesToShow.map(ex => {
+          const setsStr = (ex.sets || []).map((s, idx) =>
+            `<span class="inline-block bg-[#F7F6F2] px-2 py-0.5 rounded-md text-[11px] tabular-nums mr-1 mb-1">
+              ${idx + 1}: <b>${s.weight || 0}кг</b> × ${s.reps || 0}${s.rir !== '' && s.rir !== undefined ? ` <span class="text-[#6B726E]">(RIR ${s.rir})</span>` : ''}
+            </span>`
+          ).join('');
+
+          return `
+            <div class="pt-2 border-t border-[#F2F0EA]">
+              <div class="text-xs font-semibold text-[#1F2421] mb-1">${escapeHtml(ex.name)}</div>
+              ${ex.note ? `<div class="text-[11px] text-[#6B726E] italic mb-1">${escapeHtml(ex.note)}</div>` : ''}
+              <div>${setsStr}</div>
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <div class="bg-white border border-[#E5E3DC] rounded-2xl p-4 space-y-2 shadow-2xs">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="text-sm font-semibold text-[#1F2421] tabular-nums">${escapeHtml(w.date)}</span>
+                  <span class="text-xs px-2 py-0.5 rounded-full bg-[#E8EFEF] text-[#2F4F4F] font-medium">${escapeHtml(w.gym || 'Зал')}</span>
+                </div>
+                <div class="text-[11px] text-[#6B726E] mt-1 tabular-nums">
+                  Время: ${w.startTime || '--:--'} – ${w.endTime || '--:--'} · Длительность: ${w.duration || '—'}
+                </div>
+              </div>
+              <div class="flex items-center gap-1">
+                <button onclick="loadWorkoutForEdit('${w.id}')" class="text-[11px] px-2 py-1 rounded-lg bg-[#F7F6F2] text-[#2F4F4F] font-medium">
+                  Изм.
+                </button>
+                <button onclick="deleteHistoryWorkout('${w.id}')" class="text-[11px] px-2 py-1 rounded-lg text-[#9A9E9B] hover:text-rose-600">
+                  ×
+                </button>
+              </div>
+            </div>
+            <div class="space-y-1.5 pt-1">
+              ${exHtml}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function loadWorkoutForEdit(id) {
+      const target = historyWorkouts.find(w => w.id === id);
+      if (!target) return;
+      activeWorkout = JSON.parse(JSON.stringify(target));
+      activeWorkout.isRunning = false;
+      saveActiveWorkout();
+      renderWorkoutForm();
+      renderActiveExercises();
+      switchTab('workout');
+      showToast('Тренировка открыта для редактирования');
+    }
+
+    async function deleteHistoryWorkout(id) {
+      historyWorkouts = historyWorkouts.filter(w => w.id !== id);
+      saveHistory();
+      renderHistory();
+      showToast('Запись удалена');
+      if (settings.ghToken && settings.ghOwner && settings.ghRepo) {
+        await pushToGitHub(false);
+      }
+    }
+
+    // ==========================================
+    // 7. СИНХРОНИЗАЦИЯ С GITHUB API
+    // ==========================================
+    function populateSettingsUI() {
+      document.getElementById('gh-owner').value = settings.ghOwner || '';
+      document.getElementById('gh-repo').value = settings.ghRepo || '';
+      document.getElementById('gh-path').value = settings.ghPath || 'workouts.json';
+      document.getElementById('gh-token').value = settings.ghToken || '';
+      document.getElementById('auto-rest-checkbox').checked = !!settings.autoRest;
+      if (settings.lastSync) {
+        document.getElementById('last-sync-time').textContent = `Последняя синхронизация: ${settings.lastSync}`;
+      }
+    }
+
+    function saveSettingsFromUI() {
+      settings.ghOwner = document.getElementById('gh-owner').value.trim();
+      settings.ghRepo = document.getElementById('gh-repo').value.trim();
+      settings.ghPath = document.getElementById('gh-path').value.trim() || 'workouts.json';
+      settings.ghToken = document.getElementById('gh-token').value.trim();
+      settings.autoRest = document.getElementById('auto-rest-checkbox').checked;
+      saveSettings();
+    }
+
+    function updateSyncStatusBadge(state = null) {
+      const dot = document.getElementById('sync-dot');
+      const label = document.getElementById('sync-status-label');
+
+      if (state === 'synced') {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+        label.textContent = 'Синхронизировано с GitHub';
+      } else if (state === 'syncing') {
+        dot.className = 'w-2 h-2 rounded-full bg-sky-500 animate-pulse';
+        label.textContent = 'Синхронизация...';
+      } else if (state === 'error') {
+        dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+        label.textContent = 'Ошибка GitHub (сохранено локально)';
+      } else if (settings.ghToken && settings.ghOwner && settings.ghRepo) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+        label.textContent = 'GitHub подключён';
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-500';
+        label.textContent = 'Локально (GitHub не настроен)';
+      }
+    }
+
+    // Кодирование UTF-8 в Base64 для кириллицы
+    function utf8ToBase64(str) {
+      return btoa(unescape(encodeURIComponent(str)));
+    }
+
+    function base64ToUtf8(str) {
+      return decodeURIComponent(escape(atob(str.replace(/\n/g, ''))));
+    }
+
+    async function saveAndTestGitHub() {
+      saveSettingsFromUI();
+      if (!settings.ghOwner || !settings.ghRepo || !settings.ghToken) {
+        showToast('Заполни Username, Репозиторий и Token');
+        return;
+      }
+      updateSyncStatusBadge('syncing');
+      try {
+        const res = await fetch(`https://api.github.com/repos/${settings.ghOwner}/${settings.ghRepo}`, {
+          headers: {
+            'Authorization': `Bearer ${settings.ghToken}`,
+            'Accept': 'application/vnd.github+json'
+          }
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        updateSyncStatusBadge('synced');
+        showToast('Связь с репозиторием установлена!');
+      } catch (err) {
+        updateSyncStatusBadge('error');
+        showToast('Не удалось подключиться. Проверь имя репозитория и права токена.');
+      }
+    }
+
+    async function pushToGitHub(notifySuccess = true) {
+      saveSettingsFromUI();
+      if (!settings.ghOwner || !settings.ghRepo || !settings.ghToken) {
+        if (notifySuccess) showToast('Сначала настрой данные GitHub');
+        return;
+      }
+
+      updateSyncStatusBadge('syncing');
+      const apiUrl = `https://api.github.com/repos/${settings.ghOwner}/${settings.ghRepo}/contents/${settings.ghPath}`;
+
+      try {
+        // 1. Узнаём текущий SHA файла (если файл уже существует)
+        let sha = null;
+        const getRes = await fetch(apiUrl, {
+          headers: {
+            'Authorization': `Bearer ${settings.ghToken}`,
+            'Accept': 'application/vnd.github+json'
+          }
+        });
+        if (getRes.ok) {
+          const existing = await getRes.json();
+          sha = existing.sha;
+        }
+
+        // 2. Отправляем обновлённый JSON
+        const payloadObj = {
+          updatedAt: new Date().toISOString(),
+          workouts: historyWorkouts
+        };
+        const contentBase64 = utf8ToBase64(JSON.stringify(payloadObj, null, 2));
+
+        const body = {
+          message: `Update workouts (${new Date().toLocaleDateString('ru-RU')})`,
+          content: contentBase64
+        };
+        if (sha) body.sha = sha;
+
+        const putRes = await fetch(apiUrl, {
+          method: 'PUT',
+          headers: {
+            'Authorization': `Bearer ${settings.ghToken}`,
+            'Accept': 'application/vnd.github+json',
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(body)
+        });
+
+        if (!putRes.ok) throw new Error(`Ошибка сохранения: ${putRes.status}`);
+
+        settings.lastSync = new Date().toLocaleString('ru-RU');
+        saveSettings();
+        document.getElementById('last-sync-time').textContent = `Последняя синхронизация: ${settings.lastSync}`;
+        updateSyncStatusBadge('synced');
+        if (notifySuccess) showToast('Тренировки сохранены в GitHub!');
+      } catch (err) {
+        updateSyncStatusBadge('error');
+        if (notifySuccess) showToast('Ошибка отправки в GitHub (данные сохранены в телефоне)');
+      }
+    }
+
+    async function pullFromGitHub() {
+      saveSettingsFromUI();
+      if (!settings.ghOwner || !settings.ghRepo || !settings.ghToken) {
+        showToast('Сначала настрой данные GitHub');
+        return;
+      }
+
+      updateSyncStatusBadge('syncing');
+      const apiUrl = `https://api.github.com/repos/${settings.ghOwner}/${settings.ghRepo}/contents/${settings.ghPath}`;
+
+      try {
+        const res = await fetch(apiUrl, {
+          headers: {
+            'Authorization': `Bearer ${settings.ghToken}`,
+            'Accept': 'application/vnd.github+json'
+          }
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+        const fileData = await res.json();
+        const decoded = JSON.parse(base64ToUtf8(fileData.content));
+        const remoteList = Array.isArray(decoded) ? decoded : (decoded.workouts || []);
+
+        // Безопасное слияние без потери локальных записей
+        const map = new Map();
+        historyWorkouts.forEach(w => map.set(w.id, w));
+        remoteList.forEach(w => map.set(w.id, w));
+
+        historyWorkouts = [...map.values()].sort((a, b) =>
+          (b.date + (b.startTime || '')).localeCompare(a.date + (a.startTime || ''))
+        );
+        saveHistory();
+        renderHistory();
+        renderActiveExercises();
+
+        settings.lastSync = new Date().toLocaleString('ru-RU');
+        saveSettings();
+        document.getElementById('last-sync-time').textContent = `Последняя синхронизация: ${settings.lastSync}`;
+        updateSyncStatusBadge('synced');
+        showToast(`Загружено тренировок: ${historyWorkouts.length}`);
+      } catch (err) {
+        updateSyncStatusBadge('error');
+        showToast('Файл в репозитории не найден или нет доступа');
+      }
+    }
+
+    // Локальный экспорт и импорт JSON
+    function exportLocalJSON() {
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        workouts: historyWorkouts
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `gym-workouts-${getTodayISO()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Файл JSON скачан');
+    }
+
+    function importLocalJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          const list = Array.isArray(parsed) ? parsed : (parsed.workouts || []);
+          const map = new Map();
+          historyWorkouts.forEach(w => map.set(w.id, w));
+          list.forEach(w => { if (w && w.id) map.set(w.id, w); });
+          historyWorkouts = [...map.values()].sort((a, b) =>
+            (b.date + (b.startTime || '')).localeCompare(a.date + (a.startTime || ''))
+          );
+          saveHistory();
+          renderHistory();
+          showToast(`Импортировано записей: ${list.length}`);
+        } catch (err) {
+          showToast('Ошибка чтения JSON');
+        }
+        event.target.value = '';
+      };
+      reader.readAsText(file);
+    }
+
+    // ==========================================
+    // 8. НАВИГАЦИЯ И УТИЛИТЫ
+    // ==========================================
+    function switchTab(tab) {
+      ['workout', 'history', 'sync'].forEach(v => {
+        document.getElementById(`view-${v}`).classList.add('hidden');
+        const nav = document.getElementById(`nav-${v}`);
+        nav.classList.remove('text-[#2F4F4F]', 'font-medium');
+        nav.classList.add('text-[#6B726E]');
+      });
+
+      document.getElementById(`view-${tab}`).classList.remove('hidden');
+      const activeNav = document.getElementById(`nav-${tab}`);
+      activeNav.classList.remove('text-[#6B726E]');
+      activeNav.classList.add('text-[#2F4F4F]', 'font-medium');
+
+      const titles = {
+        workout: 'Тренировка',
+        history: 'История тренировок',
+        sync: 'Синхронизация'
+      };
+      document.getElementById('header-title').textContent = titles[tab];
+
+      if (tab === 'history') renderHistory();
+    }
+
+    let toastTimeout;
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.remove('opacity-0');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => t.classList.add('opacity-0'), 2500);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function escapeAttr(str) {
+      return String(str ?? '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+    }
+
+    function setupPWA() {
+      try {
+        const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#2F4F4F"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#F7F6F2" font-family="sans-serif" font-size="220" font-weight="600">G</text></svg>`;
+        const iconUrl = 'data:image/svg+xml;base64,' + btoa(svgIcon);
+        const manifest = {
+          name: 'GymLog — Дневник тренировок',
+          short_name: 'GymLog',
+          start_url: '.',
+          display: 'standalone',
+          background_color: '#F7F6F2',
+          theme_color: '#F7F6F2',
+          icons: [{ src: iconUrl, sizes: '512x512', type: 'image/svg+xml' }]
+        };
+        const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+        const link = document.createElement('link');
+        link.rel = 'manifest';
+        link.href = URL.createObjectURL(blob);
+        document.head.appendChild(link);
+      } catch (e) {}
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadAllData();
+      setupPWA();
+    });
+  </script>
+</body>
+</html>
